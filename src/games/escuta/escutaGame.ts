@@ -56,8 +56,8 @@ export function mountEscutaGame(ctx: GameContext): () => void {
           <div class="card player">
             <button class="play-btn" data-act="play" aria-label="Ouvir a palavra">${ICONS.play}</button>
             <div class="player-text">
-              <b>Ouvir a palavra</b>
-              <small><span class="len"></span> letras · <kbd>espaço</kbd> repete</small>
+              <b class="player-title">Ouvir a palavra</b>
+              <small><span class="len"></span> letras · <span class="player-note"></span></small>
             </div>
             <div class="play-progress"><div class="play-fill"></div></div>
           </div>
@@ -78,7 +78,7 @@ export function mountEscutaGame(ctx: GameContext): () => void {
               <li><span class="legend-keys"><kbd>A</kbd>–<kbd>Z</kbd></span><span class="legend-action">digitar letra</span></li>
               <li><span class="legend-keys"><kbd>backspace</kbd></span><span class="legend-action">apagar</span></li>
               <li><span class="legend-keys"><kbd>enter</kbd></span><span class="legend-action">enviar palavra</span></li>
-              <li><span class="legend-keys"><kbd>espaço</kbd></span><span class="legend-action">ouvir de novo</span></li>
+              <li><span class="legend-keys"><kbd>espaço</kbd></span><span class="legend-action">ouvir (1 vez por tentativa)</span></li>
             </ul>
           </div>
         </div>
@@ -99,6 +99,8 @@ export function mountEscutaGame(ctx: GameContext): () => void {
   let messageTimer: number | undefined;
   let chartCleanup: () => void = () => undefined;
   let disposed = false;
+  /** Tentativa (índice da linha) em que a palavra já foi ouvida: só 1 vez por tentativa. */
+  let heardRow = -1;
   /** Velocidade em que o último jogo terminado foi salvo (o usuário pode trocar na tela final). */
   let endedSpeed: Speed = speedBand(settings.escutaWpm);
 
@@ -107,7 +109,32 @@ export function mountEscutaGame(ctx: GameContext): () => void {
   }
 
   // ---- reprodução da palavra ----
+  /** Durante o jogo a palavra só pode ser ouvida uma vez por tentativa; no fim, à vontade. */
+  function isLimited() {
+    return session.status === 'playing';
+  }
+
+  function canPlay() {
+    return !isLimited() || heardRow !== session.rows.length;
+  }
+
+  function updatePlayer() {
+    const used = !canPlay();
+    playBtn.classList.toggle('used', used);
+    playBtn.setAttribute('aria-disabled', String(used));
+    $('.player-title').textContent = used ? 'Já ouviu nesta tentativa' : 'Ouvir a palavra';
+    $('.player-note').innerHTML = !isLimited()
+      ? '<kbd>espaço</kbd> repete'
+      : used
+        ? 'envie um palpite para ouvir de novo'
+        : '1 vez por tentativa · <kbd>espaço</kbd>';
+  }
+
   function play(auto = false) {
+    if (!canPlay()) {
+      if (!auto) flash('Você já ouviu nesta tentativa: envie um palpite para ouvir de novo.');
+      return;
+    }
     stopPlayback();
     // Sem nenhum clique/tecla na página, o navegador não deixa tocar som sozinho.
     const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
@@ -120,8 +147,11 @@ export function mountEscutaGame(ctx: GameContext): () => void {
     const codes = session.answer.split('').map((c) => MORSE[c]);
     const duration = player.playMorse(codes, unitMs(settings.escutaWpm));
     if (!duration) return;
+    if (isLimited()) heardRow = session.rows.length;
+    updatePlayer();
     playBtn.classList.add('playing');
-    playBtn.innerHTML = ICONS.stop;
+    // Durante o jogo não dá para interromper (a única escuta da tentativa se perderia).
+    playBtn.innerHTML = isLimited() ? ICONS.play : ICONS.stop;
     const start = performance.now();
     const loop = () => {
       const p = Math.min((performance.now() - start) / duration, 1);
@@ -142,8 +172,9 @@ export function mountEscutaGame(ctx: GameContext): () => void {
   }
 
   function togglePlay() {
-    if (playBtn.classList.contains('playing')) stopPlayback();
-    else play();
+    if (playBtn.classList.contains('playing')) {
+      if (!isLimited()) stopPlayback();
+    } else play();
   }
 
   // ---- rodada ----
@@ -153,10 +184,12 @@ export function mountEscutaGame(ctx: GameContext): () => void {
     chartCleanup = () => undefined;
     session = new EscutaSession(pick());
     revealRow = -1;
+    heardRow = -1;
     messageEl.innerHTML = '';
     messageEl.className = 'message';
     $('.len').textContent = String(session.length);
     render();
+    updatePlayer();
     blurFocus();
     window.setTimeout(() => play(true), 350);
   }
@@ -179,6 +212,7 @@ export function mountEscutaGame(ctx: GameContext): () => void {
   function afterSubmit() {
     revealRow = session.rows.length - 1;
     render();
+    updatePlayer(); // nova tentativa (ou fim de jogo): pode ouvir de novo
     if (session.status !== 'playing') {
       const won = session.status === 'won';
       const finished = session;
@@ -356,11 +390,12 @@ export function mountEscutaGame(ctx: GameContext): () => void {
     }
   };
 
-  // Mudou a velocidade: toca a palavra de novo para ouvir como ficou.
+  // Mudou a velocidade: toca a palavra de novo para ouvir como ficou,
+  // a não ser que a escuta desta tentativa já tenha sido usada.
   wireSpeedControl(container, (wpm) => {
     ctx.updateSettings({ escutaWpm: wpm });
     blurFocus();
-    play();
+    if (canPlay()) play();
   });
 
   container.addEventListener('click', onClick);

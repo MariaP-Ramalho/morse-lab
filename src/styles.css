@@ -958,6 +958,7 @@ a.pill-btn { text-decoration: none; }
 .play-btn svg { width: 24px; height: 24px; }
 .play-btn:hover { background: var(--accent-strong); transform: scale(1.05); }
 .play-btn.playing { color: var(--accent); background: var(--surface-2); box-shadow: 0 0 0 2px var(--accent); }
+.play-btn.used:not(.playing) { color: var(--muted); background: var(--surface-2); cursor: not-allowed; transform: none; }
 .play-btn.attention { animation: attention 1.4s ease-in-out infinite; }
 @keyframes attention {
   0%, 100% { box-shadow: 0 0 0 0 var(--accent-glow); }
