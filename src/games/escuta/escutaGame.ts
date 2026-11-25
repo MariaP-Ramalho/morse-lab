@@ -130,20 +130,13 @@ export function mountEscutaGame(ctx: GameContext): () => void {
         : '1 vez por tentativa · <kbd>espaço</kbd>';
   }
 
-  function play(auto = false) {
+  /** Só toca quando o usuário pede (▶ ou espaço): nunca sozinho. */
+  function play() {
     if (!canPlay()) {
-      if (!auto) flash('Você já ouviu nesta tentativa: envie um palpite para ouvir de novo.');
+      flash('Você já ouviu nesta tentativa: envie um palpite para ouvir de novo.');
       return;
     }
     stopPlayback();
-    // Sem nenhum clique/tecla na página, o navegador não deixa tocar som sozinho.
-    const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
-    if (auto && activation && !activation.hasBeenActive) {
-      playBtn.classList.add('attention');
-      flash('Aperte ▶ ou espaço para ouvir a palavra.');
-      return;
-    }
-    playBtn.classList.remove('attention');
     const codes = session.answer.split('').map((c) => MORSE[c]);
     const duration = player.playMorse(codes, unitMs(settings.escutaWpm));
     if (!duration) return;
@@ -191,7 +184,6 @@ export function mountEscutaGame(ctx: GameContext): () => void {
     render();
     updatePlayer();
     blurFocus();
-    window.setTimeout(() => play(true), 350);
   }
 
   function flash(text: string, shake = false) {
@@ -390,12 +382,10 @@ export function mountEscutaGame(ctx: GameContext): () => void {
     }
   };
 
-  // Mudou a velocidade: toca a palavra de novo para ouvir como ficou,
-  // a não ser que a escuta desta tentativa já tenha sido usada.
+  // Mudar a velocidade não toca a palavra: isso gastaria a escuta da tentativa.
   wireSpeedControl(container, (wpm) => {
     ctx.updateSettings({ escutaWpm: wpm });
     blurFocus();
-    if (canPlay()) play();
   });
 
   container.addEventListener('click', onClick);
