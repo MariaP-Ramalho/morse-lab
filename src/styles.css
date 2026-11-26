@@ -906,6 +906,8 @@ a.pill-btn { text-decoration: none; }
 }
 .tile.filled { border-color: var(--border-strong); background: var(--surface-2); animation: pop 0.12s; }
 .tile.active { border-color: var(--accent); background: var(--accent-soft); }
+.row.current .tile { cursor: pointer; }
+.tile.filled.active { box-shadow: 0 0 0 2px var(--accent); }
 .tile.active .tile-code { font-size: 0.95rem; color: var(--accent); }
 .tile.correct { background: var(--teal); border-color: var(--teal); color: #052a25; }
 .tile.present { background: var(--accent); border-color: var(--accent); color: #1d1405; }

@@ -49,7 +49,7 @@ describe('EscutaSession', () => {
     expect(s.type('1')).toBe('none');
     expect(s.type('a')).toBe('none');
     expect(s.type('AB')).toBe('none');
-    expect(s.current).toBe('');
+    expect(s.current).toBe('     ');
   });
 
   it('não passa do tamanho da palavra', () => {
@@ -63,7 +63,65 @@ describe('EscutaSession', () => {
     const s = new EscutaSession('PRAIA');
     typeWord(s, 'PO');
     s.backspace();
-    expect(s.current).toBe('P');
+    expect(s.current).toBe('P    ');
+    expect(s.cursor).toBe(1);
+  });
+
+  it('permite deixar quadrados vazios e preencher fora de ordem', () => {
+    const s = new EscutaSession('PRAIA');
+    s.select(2);
+    typeWord(s, 'AI');
+    expect(s.current).toBe('  AI ');
+    expect(s.cursor).toBe(4);
+    s.type('A');
+    // Sem vazios à direita, o cursor volta para o primeiro vazio.
+    expect(s.cursor).toBe(0);
+    expect(s.enter()).toBe('incomplete');
+    typeWord(s, 'PR');
+    expect(s.current).toBe('PRAIA');
+    expect(s.enter()).toBe('submitted');
+    expect(s.status).toBe('won');
+  });
+
+  it('enter incompleto leva o cursor ao primeiro quadrado vazio', () => {
+    const s = new EscutaSession('PRAIA');
+    typeWord(s, 'PO');
+    s.select(4);
+    s.type('A');
+    s.select(0);
+    expect(s.enter()).toBe('incomplete');
+    expect(s.cursor).toBe(2);
+  });
+
+  it('setas movem o cursor dentro da linha e a letra é sobrescrita', () => {
+    const s = new EscutaSession('PRAIA');
+    typeWord(s, 'PO');
+    s.move(-1);
+    expect(s.cursor).toBe(1);
+    s.type('R');
+    expect(s.current).toBe('PR   ');
+    s.move(-10);
+    expect(s.cursor).toBe(0);
+    s.move(10);
+    expect(s.cursor).toBe(4);
+  });
+
+  it('delete apaga o quadrado selecionado sem mover', () => {
+    const s = new EscutaSession('PRAIA');
+    typeWord(s, 'PRA');
+    s.select(1);
+    s.delete();
+    expect(s.current).toBe('P A  ');
+    expect(s.cursor).toBe(1);
+  });
+
+  it('backspace num quadrado preenchido apaga ele mesmo', () => {
+    const s = new EscutaSession('PRAIA');
+    typeWord(s, 'PRA');
+    s.select(0);
+    s.backspace();
+    expect(s.current).toBe(' RA  ');
+    expect(s.cursor).toBe(0);
   });
 
   it('perde depois de todas as tentativas', () => {

@@ -76,6 +76,7 @@ export function mountEscutaGame(ctx: GameContext): () => void {
             </div>
             <ul class="legend escuta-legend">
               <li><span class="legend-keys"><kbd>A</kbd>–<kbd>Z</kbd></span><span class="legend-action">digitar letra</span></li>
+              <li><span class="legend-keys"><kbd>←</kbd><kbd>→</kbd></span><span class="legend-action">trocar de quadrado (ou clique nele)</span></li>
               <li><span class="legend-keys"><kbd>backspace</kbd></span><span class="legend-action">apagar</span></li>
               <li><span class="legend-keys"><kbd>enter</kbd></span><span class="legend-action">enviar palavra</span></li>
               <li><span class="legend-keys"><kbd>espaço</kbd></span><span class="legend-action">ouvir (1 vez por tentativa)</span></li>
@@ -259,10 +260,11 @@ export function mountEscutaGame(ctx: GameContext): () => void {
   }
 
   // ---- renderização ----
-  function tile(letter: string, state: string, extra = '', delay?: number) {
+  function tile(letter: string, state: string, extra = '', delay?: number, slot?: number) {
     const style = delay !== undefined ? ` style="animation-delay:${delay}ms"` : '';
+    const slotAttr = slot !== undefined ? ` data-slot="${slot}"` : '';
     const code = settings.letrasHint && letter && MORSE[letter] ? prettyCode(MORSE[letter]) : '';
-    return `<div class="tile ${state} ${extra}"${style}><span class="tile-letter">${letter}</span><span class="tile-code">${code}</span></div>`;
+    return `<div class="tile ${state} ${extra}"${style}${slotAttr}><span class="tile-letter">${letter}</span><span class="tile-code">${code}</span></div>`;
   }
 
   function render() {
@@ -279,9 +281,9 @@ export function mountEscutaGame(ctx: GameContext): () => void {
       } else if (r === session.rows.length && session.status === 'playing') {
         let tiles = '';
         for (let i = 0; i < len; i++) {
-          const c = session.current[i] ?? '';
-          if (c) tiles += tile(c, 'filled');
-          else tiles += tile('', i === session.current.length ? 'active' : 'empty');
+          const c = session.slots[i];
+          const state = [c ? 'filled' : 'empty', i === session.cursor ? 'active' : ''].join(' ');
+          tiles += tile(c, state, '', undefined, i);
         }
         html += `<div class="row current">${tiles}</div>`;
       } else {
@@ -325,13 +327,31 @@ export function mountEscutaGame(ctx: GameContext): () => void {
     render();
   }
 
+  function deleteLetter() {
+    session.delete();
+    render();
+  }
+
+  function selectSlot(index: number) {
+    if (session.status !== 'playing') return;
+    session.select(index);
+    render();
+  }
+
+  function moveCursor(delta: number) {
+    if (session.status !== 'playing') return;
+    session.move(delta);
+    render();
+  }
+
   function submit() {
     if (session.status !== 'playing') return newGame();
     const res = session.enter();
     if (res === 'submitted') afterSubmit();
     else if (res === 'incomplete') {
       beeper.error();
-      flash(`A palavra tem ${session.length} letras.`, true);
+      render(); // o cursor vai para o primeiro quadrado vazio
+      flash(`Preencha os ${session.length} quadrados.`, true);
     }
   }
 
@@ -342,6 +362,11 @@ export function mountEscutaGame(ctx: GameContext): () => void {
       return; // o link segue para #progresso
     }
     if (onModeClick(e.target as HTMLElement)) return;
+    const slot = (e.target as HTMLElement).closest<HTMLElement>('.row.current [data-slot]');
+    if (slot) {
+      selectSlot(Number(slot.dataset.slot));
+      return;
+    }
     const btn = (e.target as HTMLElement).closest<HTMLElement>('button');
     if (!btn) return;
     if (btn.dataset.act === 'menu') {
@@ -372,6 +397,12 @@ export function mountEscutaGame(ctx: GameContext): () => void {
     } else if (e.key === 'Backspace') {
       e.preventDefault();
       erase();
+    } else if (e.key === 'Delete') {
+      e.preventDefault();
+      deleteLetter();
+    } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(e.target instanceof HTMLInputElement)) {
+      e.preventDefault();
+      moveCursor(e.key === 'ArrowLeft' ? -1 : 1);
     } else if (e.key.length === 1) {
       // Aceita letras com acento (ç → C, á → A).
       const letter = normalize(e.key);
